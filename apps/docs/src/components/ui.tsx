@@ -116,14 +116,22 @@ export function PriorityBadge({ priority }: { priority: string }) {
   );
 }
 
+// Never throws: ErrorNote renders inside the page's error boundary.
+function describeData(data: unknown): string {
+  if (typeof data === "string") return data;
+  try {
+    return JSON.stringify(data) ?? "Something went wrong";
+  } catch {
+    return String(data);
+  }
+}
+
 /** Shows why a live demo call failed, e.g. when the demo is busy. */
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   const message =
     error instanceof ConvexError
-      ? typeof error.data === "string"
-        ? error.data
-        : JSON.stringify(error.data)
+      ? describeData(error.data)
       : error instanceof Error
         ? error.message
         : "Something went wrong";

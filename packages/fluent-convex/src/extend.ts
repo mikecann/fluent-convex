@@ -3,7 +3,7 @@
  * The ES spec guarantees that `Function.prototype.toString` for class
  * declarations produces a string starting with "class".
  */
-export function isClass<T>(
+function isClass<T>(
   fn: ((arg: any) => T) | (new (arg: any) => T)
 ): fn is new (arg: any) => T {
   return (

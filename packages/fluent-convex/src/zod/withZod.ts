@@ -1,5 +1,4 @@
 import type { z } from "zod/v4";
-import type { $brand } from "zod/v4/core";
 import { zodToConvex, zodOutputToConvex } from "convex-helpers/server/zod4";
 import type { GenericDataModel } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -253,8 +252,8 @@ type ClientValue<F> =
                 ? ClientValue<Options[number]>
                 : F extends z.ZodRecord<infer Key, infer Value>
                   ? IsOptionalField<Value> extends true
-                    ? Partial<Record<ClientLeaf<Key> & PropertyKey, ClientValue<Value>>>
-                    : Record<ClientLeaf<Key> & PropertyKey, ClientValue<Value>>
+                    ? Partial<Record<z.output<Key> & PropertyKey, ClientValue<Value>>>
+                    : Record<z.output<Key> & PropertyKey, ClientValue<Value>>
                   : F extends z.ZodTuple<infer Items, infer Rest>
                     ? ClientTuple<Items, Rest>
                     : // `.required()` on an object wraps each field like this.
@@ -266,17 +265,9 @@ type ClientValue<F> =
                           | z.ZodReadonly<infer Inner>
                           | z.ZodLazy<infer Inner>
                       ? ClientValue<Inner>
-                      : ClientLeaf<F>;
-
-// Leaves (strings, numbers incl. z.coerce, literals, enums, ...) register as
-// their plain type: Zod's output, except that a .brand() registers unbranded,
-// as Zod's input (z.coerce's input is unknown, so it keeps the output).
-type ClientLeaf<F> =
-  z.output<F> extends $brand
-    ? unknown extends z.input<F>
-      ? z.output<F>
-      : z.input<F>
-    : z.output<F>;
+                      : // Leaves (strings, numbers incl. z.coerce, literals,
+                        // enums, ...) register as their plain type.
+                        z.output<F>;
 
 type ClientTuple<Items, Rest> = Items extends readonly unknown[]
   ? Rest extends z.ZodType

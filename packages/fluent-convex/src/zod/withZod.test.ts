@@ -222,6 +222,19 @@ describe("WithZod plugin", () => {
     });
   });
 
+  it("keeps the Zod args check when only .returns() switches to a Convex validator", async () => {
+    const fn = convex
+      .query()
+      .extend(WithZod)
+      .input(z.object({ n: z.number().min(1) }))
+      .returns(z.number())
+      .returns(v.number())
+      .handler(async (_ctx, input) => input.n);
+
+    await expect(fn({} as any, { n: 0 })).rejects.toThrow(ConvexError);
+    expect(await fn({} as any, { n: 2 })).toBe(2);
+  });
+
   it("drops the Zod returns check when a later .returns() uses a Convex validator", async () => {
     const fn = convex
       .query()

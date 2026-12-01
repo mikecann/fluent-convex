@@ -357,32 +357,6 @@ describe("WithZod input vs output types", () => {
     assertType<A>({ a: 1, b: 2, c: 1, d: { n: "1" }, e: null });
   });
 
-  it("lets clients send the plain value for a branded field", () => {
-    const fn = convex
-      .query()
-      .extend(WithZod)
-      .input(
-        z.object({
-          id: z.string().brand<"UserId">(),
-          n: z.coerce.number<string>(),
-          u: z.coerce.number<number | string>(),
-          p: z.string().prefault("x"),
-          byUser: z.record(z.string().brand<"UserId">(), z.number()),
-        })
-      )
-      .handler(async () => null)
-      .public();
-
-    type A = ClientArgs<typeof fn>;
-    // Registered as v.string(), and Zod's input is a plain string too.
-    expectTypeOf<A["id"]>().toEqualTypeOf<string>();
-    // Registered as v.number() and a required v.any(): the output side still decides.
-    expectTypeOf<A["n"]>().toEqualTypeOf<number>();
-    expectTypeOf<A["u"]>().toEqualTypeOf<number>();
-    expectTypeOf<A["p"]>().toEqualTypeOf<string>();
-    expectTypeOf<A["byUser"]>().toEqualTypeOf<Record<string, number>>();
-  });
-
   it("looks inside records, tuples and wrappers like the converter does", () => {
     const fn = convex
       .query()

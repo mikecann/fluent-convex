@@ -11,7 +11,7 @@ import {
   internalActionGeneric,
 } from "convex/server";
 import type { ConvexMiddleware, AnyConvexMiddleware } from "./middleware.js";
-import { extend as extendBuilder, isClass } from "./extend.js";
+import { extend as extendBuilder } from "./extend.js";
 import type {
   FunctionType,
   Context,
@@ -88,12 +88,6 @@ export class ConvexBuilderWithHandler<
 
     // Also copy instance properties (like def)
     callable.def = this.def;
-
-    // A factory extending a finished function gets the function itself, as
-    // its type says, not the hidden instance behind it. A class still gets
-    // the instance, so its `instanceof ConvexBuilderWithHandler` check holds.
-    callable.extend = (fnOrCls: any) =>
-      extendBuilder(isClass(fnOrCls) ? this : callable, fnOrCls);
 
     return callable;
   }
