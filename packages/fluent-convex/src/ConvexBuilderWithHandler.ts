@@ -89,6 +89,10 @@ export class ConvexBuilderWithHandler<
     // Also copy instance properties (like def)
     callable.def = this.def;
 
+    // A plugin extending a finished function gets the function itself, as
+    // its type says, not the hidden instance behind it.
+    callable.extend = (fnOrCls: any) => extendBuilder(callable, fnOrCls);
+
     return callable;
   }
 

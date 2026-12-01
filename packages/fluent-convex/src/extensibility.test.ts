@@ -141,6 +141,13 @@ describe("extend() robustness", () => {
     expect(result.custom).toBe(true);
     expect(result.builder).toBeDefined();
   });
+
+  it("hands .extend() on a finished function the callable function itself", async () => {
+    const fn = convex.query().handler(async () => 42);
+    const extended = fn.extend((builder) => builder);
+    expect(typeof extended).toBe("function");
+    expect(await extended({} as any, {})).toBe(42);
+  });
 });
 
 describe("Extensibility", () => {
