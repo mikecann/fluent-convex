@@ -114,7 +114,7 @@ export const loggedAuthedNumbers = convex
       viewer: ctx.user.name, // <-- from authMiddleware
       timestamp: ctx.timestamp, // <-- from addTimestamp
       numbers: numbers.map((n) => n.value),
-      // withLogging wraps this handler and logs timing to the console
+      // withLogging wraps this handler and logs when it starts and ends
     };
   })
   .public();

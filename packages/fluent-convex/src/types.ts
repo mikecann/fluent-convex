@@ -88,6 +88,17 @@ export interface ConvexBuilderDef<
   argsTransform?: (args: unknown) => unknown | Promise<unknown>;
   /** Optional hook to validate/transform the return value after the handler runs. Throw to reject. */
   returnsTransform?: (result: unknown) => unknown | Promise<unknown>;
+  /**
+   * The parse that belongs to `argsValidator` (WithZod's), kept apart from
+   * `argsTransform` so another plugin's hook survives it. Runs after
+   * `argsTransform`; a later `.input()` clears it with the validator.
+   */
+  validatorArgsTransform?: (args: unknown) => unknown | Promise<unknown>;
+  /**
+   * The parse that belongs to `returnsValidator`. Runs before
+   * `returnsTransform`; a later `.returns()` clears it with the validator.
+   */
+  validatorReturnsTransform?: (result: unknown) => unknown | Promise<unknown>;
 }
 export type ExpectedReturnType<
   TReturnsValidator extends ConvexReturnsValidator | undefined,

@@ -112,6 +112,8 @@ export class ConvexBuilderWithFunctionKind<
     return this._clone({
       ...this.def,
       argsValidator: validator,
+      // The old validator's own parse (WithZod's) goes with it.
+      validatorArgsTransform: undefined,
     });
   }
 
@@ -127,6 +129,7 @@ export class ConvexBuilderWithFunctionKind<
     return this._clone({
       ...this.def,
       returnsValidator: validator,
+      validatorReturnsTransform: undefined,
     });
   }
 

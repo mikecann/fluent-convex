@@ -146,7 +146,8 @@ export const listItems = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
 
-    return await ctx.db.query("items").order("desc").take(args.limit ?? 50);
+    const items = await ctx.db.query("items").order("desc").take(args.limit ?? 50);
+    return items.map(({ _id, name }) => ({ _id, name }));
   },
 });
 ```
@@ -161,7 +162,8 @@ export const listItems = authedQuery
   .input({ limit: v.optional(v.number()) })
   .returns(v.array(v.object({ _id: v.id("items"), name: v.string() })))
   .handler(async (ctx, args) => {
-    return await ctx.db.query("items").order("desc").take(args.limit ?? 50);
+    const items = await ctx.db.query("items").order("desc").take(args.limit ?? 50);
+    return items.map(({ _id, name }) => ({ _id, name }));
   })
   .public();
 ```

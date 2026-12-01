@@ -36,9 +36,9 @@ export const withLogging = (operationName: string) =>
   convex.createMiddleware(async (context, next) => {
     console.log(`[${operationName}] Starting...`);
     try {
-      const result = await next(context);
+      const downstream = await next(context);
       console.log(`[${operationName}] Completed`);
-      return result;
+      return downstream;
     } catch (error: any) {
       console.error(`[${operationName}] Failed: ${error.message}`);
       throw error;

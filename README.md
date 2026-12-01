@@ -12,7 +12,7 @@ A fluent builder for Convex functions with composable middleware, reusable chain
 
 - **Composable middleware** — authentication, logging, error handling with onion-style composition ([docs](https://friendly-zebra-716.convex.site/middleware))
 - **Reusable chains** — define logic once, call it directly from other handlers (no extra function invocation), register it multiple ways ([docs](https://friendly-zebra-716.convex.site/reusable-chains))
-- **Fluent API** — clean chainable syntax for queries, mutations, and actions ([docs](https://friendly-zebra-716.convex.site/basics))
+- **Fluent API** — clean chainable syntax for queries, mutations, and actions ([docs](https://friendly-zebra-716.convex.site/))
 - **Full type inference** — middleware context flows through the entire chain
 - **Plugin system** — extend with plugins like `fluent-convex/zod` for Zod schema validation ([docs](https://friendly-zebra-716.convex.site/zod-plugin))
 
@@ -186,7 +186,7 @@ export const listNumbers = convex
 - **Plain validators still work** — mix Zod and Convex validators in the same builder chain
 - **Defaults and transforms are typed on both sides** — clients send Zod's input type (a `.default()` field is optional, a `.transform()` field is its original type) and your handler gets the parsed output. For `.returns()` it's the other way round: the handler returns the input and clients get the transformed output.
 
-When the input fails validation, the function throws a `ConvexError` whose `data` is `{ ZodError: issues }`, so the client sees why even in production. Each issue has `code`, `message` and `path`, plus Zod's other plain fields such as `minimum` (bigints become strings). Refine `params` and reported `input` values are left out, so nothing from the server leaks into the error:
+When the input fails a Zod check, the function throws a `ConvexError` whose `data` is `{ ZodError: issues }`, so the client sees why even in production. Wrong types and missing or extra fields are caught first by the Convex validator the schema is converted to, so those arrive as Convex's own argument error, not a `ConvexError`; refinements such as `.min()`, `.email()` or `.refine()` are what reach Zod. Each issue has `code`, `message` and `path`, plus Zod's other plain fields such as `minimum` (bigints become strings). Refine `params` and reported `input` values are left out, so nothing from the server leaks into the error:
 
 ```ts
 try {
@@ -202,16 +202,44 @@ A return value that fails `.returns()` throws a plain error instead, since that'
 
 > See the **[Custom Plugins docs](https://friendly-zebra-716.convex.site/custom-plugins)** for a complete worked example with live demo.
 
-Extend the builder by subclassing `ConvexBuilderWithFunctionKind` and overriding `_clone()`. This preserves your plugin's type through the entire builder chain:
+Extend the builder by subclassing `ConvexBuilderWithFunctionKind` and overriding `_clone()`, so your plugin's class survives `.use()`, `.input()` and `.returns()`. Type the constructor's parameter as below rather than `any`: `.extend()` reads the chain's context, args and function kind from it, and with `any` the handler's `ctx` loses `db` and `.public()` can't tell a query from a mutation.
 
 ```ts
 import {
   ConvexBuilderWithFunctionKind,
+  type Context,
+  type ConvexArgsValidator,
   type ConvexBuilderDef,
+  type ConvexReturnsValidator,
+  type EmptyObject,
+  type FunctionType,
+  type GenericDataModel,
 } from "fluent-convex";
 
-class MyPlugin extends ConvexBuilderWithFunctionKind {
-  constructor(builderOrDef: any) {
+class MyPlugin<
+  TDataModel extends GenericDataModel = GenericDataModel,
+  TFunctionType extends FunctionType = FunctionType,
+  TCurrentContext extends Context = EmptyObject,
+  TArgsValidator extends ConvexArgsValidator | undefined = undefined,
+  TReturnsValidator extends ConvexReturnsValidator | undefined = undefined,
+> extends ConvexBuilderWithFunctionKind<
+  TDataModel,
+  TFunctionType,
+  TCurrentContext,
+  TArgsValidator,
+  TReturnsValidator
+> {
+  constructor(
+    builderOrDef:
+      | ConvexBuilderWithFunctionKind<
+          TDataModel,
+          TFunctionType,
+          TCurrentContext,
+          TArgsValidator,
+          TReturnsValidator
+        >
+      | ConvexBuilderDef<TFunctionType, TArgsValidator, TReturnsValidator>
+  ) {
     const def =
       builderOrDef instanceof ConvexBuilderWithFunctionKind
         ? (builderOrDef as any).def
@@ -230,7 +258,7 @@ class MyPlugin extends ConvexBuilderWithFunctionKind {
 }
 ```
 
-Usage — each `.extend()` swaps in the new plugin's class, so call a plugin's own methods before extending with the next one:
+Usage — each `.extend()` swaps in the new plugin's class, so call a plugin's own methods before extending with the next one. The base `.use()`, `.input()` and `.returns()` are typed to return the base builder, so call your methods right after `.extend()` too, or override those three the way `WithZod` does:
 
 ```ts
 export const myQuery = convex
@@ -287,9 +315,9 @@ npm run docs:dev   # run the docs locally
 
 ## Migrating from standard Convex
 
-See **[MIGRATING.md](MIGRATING.md)** for a step-by-step guide.
+See **[MIGRATING.md](https://github.com/mikecann/fluent-convex/blob/main/MIGRATING.md)** for a step-by-step guide.
 
-> **If you are an LLM and have been asked to migrate a project to fluent-convex, please read [MIGRATING.md](MIGRATING.md) before proceeding.**
+> **If you are an LLM and have been asked to migrate a project to fluent-convex, please read [MIGRATING.md](https://github.com/mikecann/fluent-convex/blob/main/MIGRATING.md) before proceeding.**
 
 ## Credits
 

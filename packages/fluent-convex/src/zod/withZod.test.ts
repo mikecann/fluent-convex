@@ -178,6 +178,204 @@ describe("WithZod plugin", () => {
 
     await expect(fn({} as any, { name: "" })).rejects.toThrow();
   });
+
+  it("drops the Zod args check when a later .input() uses a Convex validator", async () => {
+    const base = convex
+      .mutation()
+      .extend(WithZod)
+      .input(z.object({ orgId: z.string() }));
+    const fn = base
+      .input({ orgId: v.string(), limit: v.number() })
+      .handler(async (_ctx, input) => input);
+
+    // The old schema's parse used to strip `limit`.
+    expect(await fn({} as any, { orgId: "o1", limit: 5 })).toEqual({
+      orgId: "o1",
+      limit: 5,
+    });
+  });
+
+  it("drops the Zod args check when another plugin's builder takes over first", async () => {
+    class Plain extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        super(
+          builderOrDef instanceof ConvexBuilderWithFunctionKind
+            ? (builderOrDef as any).def
+            : builderOrDef
+        );
+      }
+      protected _clone(def: any): any {
+        return new Plain(def);
+      }
+    }
+    const fn = convex
+      .mutation()
+      .extend(WithZod)
+      .input(z.object({ orgId: z.string() }))
+      .extend(Plain)
+      .input({ orgId: v.string(), limit: v.number() })
+      .handler(async (_ctx: any, input: any) => input);
+
+    expect(await fn({} as any, { orgId: "o1", limit: 5 })).toEqual({
+      orgId: "o1",
+      limit: 5,
+    });
+  });
+
+  it("keeps the Zod args check when only .returns() switches to a Convex validator", async () => {
+    const fn = convex
+      .query()
+      .extend(WithZod)
+      .input(z.object({ n: z.number().min(1) }))
+      .returns(z.number())
+      .returns(v.number())
+      .handler(async (_ctx, input) => input.n);
+
+    await expect(fn({} as any, { n: 0 })).rejects.toThrow(ConvexError);
+    expect(await fn({} as any, { n: 2 })).toBe(2);
+  });
+
+  it("drops the Zod returns check when a later .returns() uses a Convex validator", async () => {
+    const fn = convex
+      .query()
+      .extend(WithZod)
+      .returns(z.object({ a: z.string() }))
+      .returns(v.number())
+      .handler(async () => 5);
+
+    expect(await fn({} as any, {})).toBe(5);
+  });
+
+  it("keeps another plugin's args check through Zod and plain .input()s", async () => {
+    class WithGate extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        const def =
+          builderOrDef instanceof ConvexBuilderWithFunctionKind
+            ? (builderOrDef as any).def
+            : builderOrDef;
+        super({
+          ...def,
+          argsTransform: (args: any) => {
+            if (args.token !== "ok") throw new Error("not authorized");
+            return args;
+          },
+        });
+      }
+    }
+    const zodded = convex
+      .query()
+      .extend(WithGate)
+      .extend(WithZod)
+      .input(z.object({ token: z.string(), n: z.number().min(1) }));
+    const fn = zodded.handler(async (_ctx, input) => input.n);
+
+    // The gate runs first, then Zod.
+    await expect(fn({} as any, { token: "bad", n: 2 })).rejects.toThrow(
+      "not authorized"
+    );
+    await expect(fn({} as any, { token: "ok", n: 0 })).rejects.toThrow(
+      ConvexError
+    );
+    expect(await fn({} as any, { token: "ok", n: 2 })).toBe(2);
+
+    // Another Zod schema, then a plain validator: each drops the old parse
+    // and keeps the gate.
+    const again = zodded
+      .input(z.object({ token: z.string() }))
+      .input({ token: v.string() })
+      .handler(async () => "ran");
+    await expect(again({} as any, { token: "bad" })).rejects.toThrow(
+      "not authorized"
+    );
+    expect(await again({} as any, { token: "ok" })).toBe("ran");
+  });
+
+  it("keeps another plugin's returns step under a Zod .returns()", async () => {
+    class WithScale extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        const def =
+          builderOrDef instanceof ConvexBuilderWithFunctionKind
+            ? (builderOrDef as any).def
+            : builderOrDef;
+        super({ ...def, returnsTransform: (result: any) => result * 10 });
+      }
+    }
+    const fn = convex
+      .query()
+      .extend(WithScale)
+      .extend(WithZod)
+      .returns(z.number().max(5))
+      .handler(async () => 2);
+
+    // Zod checks what the handler returned (2), then the plugin's step runs.
+    expect(await fn({} as any, {})).toBe(20);
+  });
+
+  it("drops a replaced Zod parse even when a plugin composed with it", async () => {
+    // A plugin added after the Zod .input() that wraps whatever was there.
+    class WithComposingGate extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        const def =
+          builderOrDef instanceof ConvexBuilderWithFunctionKind
+            ? (builderOrDef as any).def
+            : builderOrDef;
+        const prev = def.argsTransform;
+        super({
+          ...def,
+          argsTransform: async (args: any) => {
+            if (args.token !== "ok") throw new Error("not authorized");
+            return prev ? prev(args) : args;
+          },
+        });
+      }
+    }
+    const base = convex
+      .query()
+      .extend(WithZod)
+      .input(z.object({ token: z.string(), a: z.number().min(10) }))
+      .extend(WithComposingGate);
+    const fn = base
+      .input({ token: v.string(), b: v.string() })
+      .handler(async (_ctx: any, input: any) => input);
+
+    expect(await fn({} as any, { token: "ok", b: "hi" })).toEqual({
+      token: "ok",
+      b: "hi",
+    });
+    await expect(fn({} as any, { token: "bad", b: "hi" })).rejects.toThrow(
+      "not authorized"
+    );
+  });
+
+  it("keeps another plugin's args check when .input() switches validators", async () => {
+    // A plugin that gates every call, the way an auth plugin can.
+    class WithGate extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        const def =
+          builderOrDef instanceof ConvexBuilderWithFunctionKind
+            ? (builderOrDef as any).def
+            : builderOrDef;
+        super({
+          ...def,
+          argsTransform: (args: any) => {
+            if (args.token !== "ok") throw new Error("not authorized");
+            return args;
+          },
+        });
+      }
+    }
+    const fn = convex
+      .query()
+      .extend(WithGate)
+      .extend(WithZod)
+      .input({ token: v.string() })
+      .handler(async () => "ran");
+
+    await expect(fn({} as any, { token: "bad" })).rejects.toThrow(
+      "not authorized"
+    );
+    expect(await fn({} as any, { token: "ok" })).toBe("ran");
+  });
 });
 
 describe("WithZod registered validators", () => {

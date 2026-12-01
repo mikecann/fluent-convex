@@ -7,7 +7,7 @@ import { pluginSource } from "../sources";
 
 export function PluginSection() {
   const [echoInput, setEchoInput] = useState("hello fluent-convex!");
-  const taggedResult = useQuery(api.plugin.taggedQuery as any, { echo: echoInput });
+  const taggedResult = useQuery(api.plugin.taggedQuery, { echo: echoInput });
 
   return (
     <section id="custom-plugins" className="flex flex-col gap-6">

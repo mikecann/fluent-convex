@@ -397,7 +397,7 @@ export class WithZod<
   /**
    * Accepts Zod schemas in addition to Convex validators.
    * When a Zod schema is detected, converts to Convex validator and sets
-   * argsTransform for full runtime validation including refinements.
+   * validatorArgsTransform for full runtime validation including refinements.
    * @ts-ignore -- widens the parameter to accept Zod schemas (see use() above) */
   input<UInput extends ValidatorInput>(
     validator: UInput
@@ -413,7 +413,9 @@ export class WithZod<
       return this._clone({
         ...(this as any).def,
         argsValidator: convexValidator,
-        argsTransform: (args: unknown) =>
+        // Its own slot, so another plugin's argsTransform (an auth check)
+        // still runs first, and a later .input() replaces only this.
+        validatorArgsTransform: (args: unknown) =>
           parseArgs(validator as unknown as z.ZodType, args),
       });
     }
@@ -427,7 +429,7 @@ export class WithZod<
   /**
    * Accepts Zod schemas in addition to Convex validators.
    * When a Zod schema is detected, converts to Convex validator and sets
-   * returnsTransform for full runtime validation including refinements.
+   * validatorReturnsTransform for full runtime validation including refinements.
    * @ts-ignore -- widens the parameter to accept Zod schemas (see use() above) */
   returns<UReturns extends ReturnsValidatorInput>(
     validator: UReturns
@@ -439,7 +441,7 @@ export class WithZod<
     ToConvexReturnsValidator<UReturns>
   > {
     if (isZodSchema(validator)) {
-      // Convex checks the value *after* returnsTransform has run, so this has
+      // Convex checks the value *after* the returns transforms have run, so this has
       // to describe Zod's output side. With zodToConvex (the input side) a
       // `.transform()` made every call fail Convex's return validation.
       const convexValidator = zodOutputToConvex(validator as any) as any;
@@ -449,7 +451,7 @@ export class WithZod<
         // A bad return value is a bug in the handler, not the caller, so this
         // stays a plain error (hidden from clients in production), like
         // convex-helpers does. parseAsync so async refinements work.
-        returnsTransform: (result: unknown) =>
+        validatorReturnsTransform: (result: unknown) =>
           (validator as unknown as z.ZodType).parseAsync(result),
       });
     }
