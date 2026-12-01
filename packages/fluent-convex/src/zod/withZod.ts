@@ -7,11 +7,7 @@ import type {
   GenericValidator,
   Validator,
 } from "convex/values";
-import {
-  ConvexBuilderWithFunctionKind,
-  validatorTransform,
-  withoutValidatorTransform,
-} from "../ConvexBuilderWithFunctionKind.js";
+import { ConvexBuilderWithFunctionKind } from "../ConvexBuilderWithFunctionKind.js";
 import type { ConvexMiddleware } from "../middleware.js";
 import type {
   FunctionType,
@@ -401,7 +397,7 @@ export class WithZod<
   /**
    * Accepts Zod schemas in addition to Convex validators.
    * When a Zod schema is detected, converts to Convex validator and sets
-   * argsTransform for full runtime validation including refinements.
+   * validatorArgsTransform for full runtime validation including refinements.
    * @ts-ignore -- widens the parameter to accept Zod schemas (see use() above) */
   input<UInput extends ValidatorInput>(
     validator: UInput
@@ -414,21 +410,13 @@ export class WithZod<
   > {
     if (isZodSchema(validator)) {
       const convexValidator = zodToConvex(validator as any) as any;
-      // Another plugin's check (an auth gate) still runs first; an earlier
-      // Zod parse goes with its schema.
-      const outer = withoutValidatorTransform((this as any).def.argsTransform);
       return this._clone({
         ...(this as any).def,
         argsValidator: convexValidator,
-        // Tagged, so a later .input() drops this parse but keeps `outer`.
-        argsTransform: validatorTransform(
-          async (args: unknown) =>
-            parseArgs(
-              validator as unknown as z.ZodType,
-              outer ? await outer(args) : args
-            ),
-          outer
-        ),
+        // Its own slot, so another plugin's argsTransform (an auth check)
+        // still runs first, and a later .input() replaces only this.
+        validatorArgsTransform: (args: unknown) =>
+          parseArgs(validator as unknown as z.ZodType, args),
       });
     }
     assertNotZod3(validator);
@@ -441,7 +429,7 @@ export class WithZod<
   /**
    * Accepts Zod schemas in addition to Convex validators.
    * When a Zod schema is detected, converts to Convex validator and sets
-   * returnsTransform for full runtime validation including refinements.
+   * validatorReturnsTransform for full runtime validation including refinements.
    * @ts-ignore -- widens the parameter to accept Zod schemas (see use() above) */
   returns<UReturns extends ReturnsValidatorInput>(
     validator: UReturns
@@ -453,26 +441,18 @@ export class WithZod<
     ToConvexReturnsValidator<UReturns>
   > {
     if (isZodSchema(validator)) {
-      // Convex checks the value *after* returnsTransform has run, so this has
+      // Convex checks the value *after* the returns transforms have run, so this has
       // to describe Zod's output side. With zodToConvex (the input side) a
       // `.transform()` made every call fail Convex's return validation.
       const convexValidator = zodOutputToConvex(validator as any) as any;
-      // Another plugin's step on the result still runs, after Zod's check.
-      const outer = withoutValidatorTransform(
-        (this as any).def.returnsTransform
-      );
       return this._clone({
         ...(this as any).def,
         returnsValidator: convexValidator,
         // A bad return value is a bug in the handler, not the caller, so this
         // stays a plain error (hidden from clients in production), like
         // convex-helpers does. parseAsync so async refinements work.
-        returnsTransform: validatorTransform(async (result: unknown) => {
-          const parsed = await (validator as unknown as z.ZodType).parseAsync(
-            result
-          );
-          return outer ? outer(parsed) : parsed;
-        }, outer),
+        validatorReturnsTransform: (result: unknown) =>
+          (validator as unknown as z.ZodType).parseAsync(result),
       });
     }
     assertNotZod3(validator);

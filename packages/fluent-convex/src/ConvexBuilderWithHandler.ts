@@ -126,8 +126,9 @@ export class ConvexBuilderWithHandler<
    * timing, etc.
    *
    * When transform hooks are present (set by plugins):
-   * - `argsTransform` runs before the middleware chain (validates/transforms args).
-   * - `returnsTransform` runs after the handler (validates/transforms the return value).
+   * - `argsTransform`, then the validator's own `validatorArgsTransform` (e.g.
+   *   WithZod's parse), run before the middleware chain.
+   * - `validatorReturnsTransform`, then `returnsTransform`, run after it.
    */
   private async _executeWithMiddleware(
     middlewares: readonly AnyConvexMiddleware[],
@@ -135,10 +136,19 @@ export class ConvexBuilderWithHandler<
     handler: (context: Context, args: any) => Promise<any>,
     args: any
   ): Promise<THandlerReturn> {
-    // Run args transform hook if present (e.g. Zod validation from plugin)
-    const { argsTransform, returnsTransform } = this.def;
+    // Plugin hooks, then the validator's own parse (WithZod's), on the way in;
+    // the reverse on the way out.
+    const {
+      argsTransform,
+      returnsTransform,
+      validatorArgsTransform,
+      validatorReturnsTransform,
+    } = this.def;
     if (argsTransform) {
       args = await argsTransform(args);
+    }
+    if (validatorArgsTransform) {
+      args = await validatorArgsTransform(args);
     }
 
     let handlerResult: any;
@@ -160,7 +170,9 @@ export class ConvexBuilderWithHandler<
 
     await createNext(0)(initialContext);
 
-    // Run returns transform hook if present (e.g. Zod validation from plugin)
+    if (validatorReturnsTransform) {
+      handlerResult = await validatorReturnsTransform(handlerResult);
+    }
     if (returnsTransform) {
       handlerResult = await returnsTransform(handlerResult);
     }

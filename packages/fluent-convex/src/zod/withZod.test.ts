@@ -291,24 +291,60 @@ describe("WithZod plugin", () => {
   });
 
   it("keeps another plugin's returns step under a Zod .returns()", async () => {
-    class WithWrap extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+    class WithScale extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
       constructor(builderOrDef: any) {
         const def =
           builderOrDef instanceof ConvexBuilderWithFunctionKind
             ? (builderOrDef as any).def
             : builderOrDef;
-        super({ ...def, returnsTransform: (result: any) => ({ wrapped: result }) });
+        super({ ...def, returnsTransform: (result: any) => result * 10 });
       }
     }
     const fn = convex
       .query()
-      .extend(WithWrap)
+      .extend(WithScale)
       .extend(WithZod)
-      .returns(z.number().min(1))
-      .handler(async () => 2 as any);
+      .returns(z.number().max(5))
+      .handler(async () => 2);
 
-    // Zod checks what the handler returned, then the plugin wraps it.
-    expect(await fn({} as any, {})).toEqual({ wrapped: 2 });
+    // Zod checks what the handler returned (2), then the plugin's step runs.
+    expect(await fn({} as any, {})).toBe(20);
+  });
+
+  it("drops a replaced Zod parse even when a plugin composed with it", async () => {
+    // A plugin added after the Zod .input() that wraps whatever was there.
+    class WithComposingGate extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        const def =
+          builderOrDef instanceof ConvexBuilderWithFunctionKind
+            ? (builderOrDef as any).def
+            : builderOrDef;
+        const prev = def.argsTransform;
+        super({
+          ...def,
+          argsTransform: async (args: any) => {
+            if (args.token !== "ok") throw new Error("not authorized");
+            return prev ? prev(args) : args;
+          },
+        });
+      }
+    }
+    const base = convex
+      .query()
+      .extend(WithZod)
+      .input(z.object({ token: z.string(), a: z.number().min(10) }))
+      .extend(WithComposingGate);
+    const fn = base
+      .input({ token: v.string(), b: v.string() })
+      .handler(async (_ctx: any, input: any) => input);
+
+    expect(await fn({} as any, { token: "ok", b: "hi" })).toEqual({
+      token: "ok",
+      b: "hi",
+    });
+    await expect(fn({} as any, { token: "bad", b: "hi" })).rejects.toThrow(
+      "not authorized"
+    );
   });
 
   it("keeps another plugin's args check when .input() switches validators", async () => {

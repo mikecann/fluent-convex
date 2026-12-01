@@ -19,28 +19,6 @@ import type {
 } from "./types.js";
 import { extend as extendBuilder } from "./extend.js";
 
-// Transforms that belong to the validator they came with (WithZod's parse),
-// each mapped to the transform it wraps, so a later .input()/.returns()
-// replaces the parse along with its validator, whichever builder class makes
-// the call. A transform a plugin sets for itself (an auth check, say) isn't
-// tagged, so it stays.
-const validatorTransforms = new WeakMap<object, unknown>();
-
-export function validatorTransform<T extends object>(
-  transform: T,
-  wraps?: unknown
-): T {
-  validatorTransforms.set(transform, wraps);
-  return transform;
-}
-
-/** The transform with any validator's own parse taken off. */
-export function withoutValidatorTransform<T>(transform: T): T | undefined {
-  return transform && validatorTransforms.has(transform as object)
-    ? (validatorTransforms.get(transform as object) as T | undefined)
-    : transform;
-}
-
 export class ConvexBuilderWithFunctionKind<
   TDataModel extends GenericDataModel = GenericDataModel,
   TFunctionType extends FunctionType = FunctionType,
@@ -134,7 +112,8 @@ export class ConvexBuilderWithFunctionKind<
     return this._clone({
       ...this.def,
       argsValidator: validator,
-      argsTransform: withoutValidatorTransform(this.def.argsTransform),
+      // The old validator's own parse (WithZod's) goes with it.
+      validatorArgsTransform: undefined,
     });
   }
 
@@ -150,7 +129,7 @@ export class ConvexBuilderWithFunctionKind<
     return this._clone({
       ...this.def,
       returnsValidator: validator,
-      returnsTransform: withoutValidatorTransform(this.def.returnsTransform),
+      validatorReturnsTransform: undefined,
     });
   }
 
