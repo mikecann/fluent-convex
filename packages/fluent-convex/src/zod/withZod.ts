@@ -261,10 +261,17 @@ type ClientValue<F> =
                           | z.ZodCatch<infer Inner>
                           | z.ZodReadonly<infer Inner>
                           | z.ZodLazy<infer Inner>
+                          | z.ZodPrefault<infer Inner>
                       ? ClientValue<Inner>
                       : // Leaves (strings, numbers incl. z.coerce, literals,
-                        // enums, ...) register as their plain type.
-                        z.output<F>;
+                        // enums, ...) register as their plain type. That's
+                        // Zod's input when the output narrows it (a .brand()),
+                        // else the output (z.coerce's input is unknown).
+                        unknown extends z.input<F>
+                        ? z.output<F>
+                        : z.output<F> extends z.input<F>
+                          ? z.input<F>
+                          : z.output<F>;
 
 type ClientTuple<Items, Rest> = Items extends readonly unknown[]
   ? Rest extends z.ZodType
