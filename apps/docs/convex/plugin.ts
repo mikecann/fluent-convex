@@ -37,7 +37,18 @@ export class TaggedBuilder<
   TArgsValidator,
   TReturnsValidator
 > {
-  constructor(builderOrDef: any) {
+  // Typed (not `any`) so .extend() keeps ctx, args and the function kind.
+  constructor(
+    builderOrDef:
+      | ConvexBuilderWithFunctionKind<
+          TDataModel,
+          TFunctionType,
+          TCurrentContext,
+          TArgsValidator,
+          TReturnsValidator
+        >
+      | ConvexBuilderDef<TFunctionType, TArgsValidator, TReturnsValidator>
+  ) {
     const def =
       builderOrDef instanceof ConvexBuilderWithFunctionKind
         ? (builderOrDef as any).def
@@ -55,9 +66,9 @@ export class TaggedBuilder<
     return this.use(async (ctx, next) => {
       console.log(`[${operationName}] Start`);
       try {
-        const result = await next(ctx);
+        const downstream = await next(ctx);
         console.log(`[${operationName}] Done`);
-        return result;
+        return downstream;
       } catch (error) {
         console.error(`[${operationName}] Error`);
         throw error;

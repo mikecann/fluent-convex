@@ -31,14 +31,14 @@ If you add or rename exported functions in the example app, run `cd apps/example
 
 The core builder uses a `protected _clone(def)` factory method. All builder methods (`.use()`, `.input()`, `.returns()`) call `this._clone()` to create new instances, so subclasses (plugins) can override `_clone()` to return their own type, preserving the plugin through the chain.
 
-**Generic validation hooks**: `ConvexBuilderDef` has `argsTransform` and `returnsTransform` optional callback fields. `_executeWithMiddleware` calls them before/after the handler. Plugins set these hooks — e.g. `WithZod` sets `argsTransform` to `(args) => schema.parse(args)`.
+**Generic validation hooks**: `ConvexBuilderDef` has `argsTransform` and `returnsTransform` optional callback fields. `_executeWithMiddleware` calls them before/after the handler. Plugins set these hooks — e.g. `WithZod` sets `argsTransform` to validate with `safeParseAsync` and throw a `ConvexError({ ZodError })`. WithZod tags the transforms it sets, so a later plain-validator `.input()`/`.returns()` drops only its own and keeps another plugin's.
 
 **The core library's main entry has NO Zod dependency.** All Zod code lives in `src/zod/` and is exposed via the `fluent-convex/zod` subpath export. `zod` and `convex-helpers` are optional peer dependencies.
 
 ## Common pitfalls
 
 - **Two execution paths**: `_call()` and `_register()` in `ConvexBuilderWithHandler` both use `_executeWithMiddleware`. Keep them in sync.
-- **`extend()` uses prototype-based class detection** -- see `extend.ts`. Shared across all builder classes.
+- **`extend()` tells classes from factory functions by their source text** (`Function.prototype.toString` starts with `class`) -- see `extend.ts`. Shared across all builder classes. Bound or ES5-transpiled classes are called without `new`.
 - **`ConvexBuilderWithHandler` constructor returns a function**, not `this`. `instanceof` will fail.
 - **Plugin constructors must accept both builder and raw def** -- `_clone()` passes a raw def object, while `.extend()` passes a builder instance. Constructors should use `instanceof ConvexBuilderWithFunctionKind` to detect which.
 - **Post-handler `.use()` breaks type safety** -- the handler's context type can't see middleware added after it, requiring `(context as any)` casts.

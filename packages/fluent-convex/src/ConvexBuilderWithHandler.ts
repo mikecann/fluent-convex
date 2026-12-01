@@ -279,7 +279,8 @@ export class ConvexBuilderWithHandler<
 
     // Compose the handler with all middlewares using onion composition.
     // Each middleware's `next()` executes the rest of the chain (subsequent
-    // middleware + handler), enabling try/catch, timing, and post-processing.
+    // middleware + handler), enabling try/catch and timing. `next()` resolves
+    // to the context, not the handler's result, so middleware can't change it.
     const composedHandler = async (
       baseCtx:
         | QueryCtx<TDataModel>
