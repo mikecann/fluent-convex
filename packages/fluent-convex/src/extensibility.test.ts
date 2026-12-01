@@ -8,6 +8,7 @@ import {
 import { v } from "convex/values";
 import { createBuilder } from "./builder.js";
 import { ConvexBuilderWithFunctionKind } from "./ConvexBuilderWithFunctionKind.js";
+import { ConvexBuilderWithHandler } from "./ConvexBuilderWithHandler.js";
 import {
   Context,
   EmptyObject,
@@ -147,6 +148,20 @@ describe("extend() robustness", () => {
     const extended = fn.extend((builder) => builder);
     expect(typeof extended).toBe("function");
     expect(await extended({} as any, {})).toBe(42);
+  });
+
+  it("still hands a class plugin on a finished function the builder instance", async () => {
+    class WithAudit extends ConvexBuilderWithHandler<any, any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        super(
+          builderOrDef instanceof ConvexBuilderWithHandler
+            ? (builderOrDef as any).def
+            : builderOrDef
+        );
+      }
+    }
+    const fn: any = convex.query().handler(async () => 42).extend(WithAudit);
+    expect(await fn({} as any, {})).toBe(42);
   });
 });
 

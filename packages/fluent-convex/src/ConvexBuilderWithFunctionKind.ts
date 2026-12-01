@@ -19,6 +19,23 @@ import type {
 } from "./types.js";
 import { extend as extendBuilder } from "./extend.js";
 
+// Transforms that belong to the validator they came with (WithZod's parse),
+// so a later .input()/.returns() replaces them along with it, whichever
+// builder class makes the call. A transform a plugin sets for itself (an
+// auth check, say) isn't tagged and stays.
+const validatorTransforms = new WeakSet<object>();
+
+export function validatorTransform<T extends object>(transform: T): T {
+  validatorTransforms.add(transform);
+  return transform;
+}
+
+function unlessValidators<T>(transform: T): T | undefined {
+  return transform && validatorTransforms.has(transform as object)
+    ? undefined
+    : transform;
+}
+
 export class ConvexBuilderWithFunctionKind<
   TDataModel extends GenericDataModel = GenericDataModel,
   TFunctionType extends FunctionType = FunctionType,
@@ -112,6 +129,7 @@ export class ConvexBuilderWithFunctionKind<
     return this._clone({
       ...this.def,
       argsValidator: validator,
+      argsTransform: unlessValidators(this.def.argsTransform),
     });
   }
 
@@ -127,6 +145,7 @@ export class ConvexBuilderWithFunctionKind<
     return this._clone({
       ...this.def,
       returnsValidator: validator,
+      returnsTransform: unlessValidators(this.def.returnsTransform),
     });
   }
 

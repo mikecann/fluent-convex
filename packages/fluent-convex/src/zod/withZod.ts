@@ -1,4 +1,5 @@
 import type { z } from "zod/v4";
+import type { $brand } from "zod/v4/core";
 import { zodToConvex, zodOutputToConvex } from "convex-helpers/server/zod4";
 import type { GenericDataModel } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -7,7 +8,10 @@ import type {
   GenericValidator,
   Validator,
 } from "convex/values";
-import { ConvexBuilderWithFunctionKind } from "../ConvexBuilderWithFunctionKind.js";
+import {
+  ConvexBuilderWithFunctionKind,
+  validatorTransform,
+} from "../ConvexBuilderWithFunctionKind.js";
 import type { ConvexMiddleware } from "../middleware.js";
 import type {
   FunctionType,
@@ -249,8 +253,8 @@ type ClientValue<F> =
                 ? ClientValue<Options[number]>
                 : F extends z.ZodRecord<infer Key, infer Value>
                   ? IsOptionalField<Value> extends true
-                    ? Partial<Record<z.output<Key> & PropertyKey, ClientValue<Value>>>
-                    : Record<z.output<Key> & PropertyKey, ClientValue<Value>>
+                    ? Partial<Record<ClientLeaf<Key> & PropertyKey, ClientValue<Value>>>
+                    : Record<ClientLeaf<Key> & PropertyKey, ClientValue<Value>>
                   : F extends z.ZodTuple<infer Items, infer Rest>
                     ? ClientTuple<Items, Rest>
                     : // `.required()` on an object wraps each field like this.
@@ -261,17 +265,18 @@ type ClientValue<F> =
                           | z.ZodCatch<infer Inner>
                           | z.ZodReadonly<infer Inner>
                           | z.ZodLazy<infer Inner>
-                          | z.ZodPrefault<infer Inner>
                       ? ClientValue<Inner>
-                      : // Leaves (strings, numbers incl. z.coerce, literals,
-                        // enums, ...) register as their plain type. That's
-                        // Zod's input when the output narrows it (a .brand()),
-                        // else the output (z.coerce's input is unknown).
-                        unknown extends z.input<F>
-                        ? z.output<F>
-                        : z.output<F> extends z.input<F>
-                          ? z.input<F>
-                          : z.output<F>;
+                      : ClientLeaf<F>;
+
+// Leaves (strings, numbers incl. z.coerce, literals, enums, ...) register as
+// their plain type: Zod's output, except that a .brand() registers unbranded,
+// as Zod's input (z.coerce's input is unknown, so it keeps the output).
+type ClientLeaf<F> =
+  z.output<F> extends $brand
+    ? unknown extends z.input<F>
+      ? z.output<F>
+      : z.input<F>
+    : z.output<F>;
 
 type ClientTuple<Items, Rest> = Items extends readonly unknown[]
   ? Rest extends z.ZodType
@@ -322,26 +327,6 @@ export type ToConvexReturnsValidator<T extends ReturnsValidatorInput> =
     : T extends GenericValidator
       ? T
       : GenericValidator;
-
-// The transforms WithZod sets, so a later .input()/.returns() with a plain
-// Convex validator can drop them (they'd still parse with the old schema)
-// without dropping one another plugin set, such as an auth check.
-const zodTransforms = new WeakSet<object>();
-
-function zodTransform<T extends object>(transform: T): T {
-  zodTransforms.add(transform);
-  return transform;
-}
-
-function withoutZodTransform(
-  def: ConvexBuilderDef<any, any, any>,
-  key: "argsTransform" | "returnsTransform"
-): ConvexBuilderDef<any, any, any> {
-  const transform = def[key];
-  return transform && zodTransforms.has(transform)
-    ? { ...def, [key]: undefined }
-    : def;
-}
 
 // ---------- WithZod plugin class ----------
 
@@ -440,17 +425,17 @@ export class WithZod<
       return this._clone({
         ...(this as any).def,
         argsValidator: convexValidator,
-        argsTransform: zodTransform((args: unknown) =>
+        // Tagged, so a later plain .input() drops this parse with the schema.
+        argsTransform: validatorTransform((args: unknown) =>
           parseArgs(validator as unknown as z.ZodType, args)
         ),
       });
     }
     assertNotZod3(validator);
     // Delegate to base for plain Convex validators
-    return (ConvexBuilderWithFunctionKind.prototype.input as any).call(
-      this._clone(withoutZodTransform((this as any).def, "argsTransform")),
-      validator
-    );
+    return (
+      ConvexBuilderWithFunctionKind.prototype.input as any
+    ).call(this, validator);
   }
 
   /**
@@ -478,16 +463,15 @@ export class WithZod<
         // A bad return value is a bug in the handler, not the caller, so this
         // stays a plain error (hidden from clients in production), like
         // convex-helpers does. parseAsync so async refinements work.
-        returnsTransform: zodTransform((result: unknown) =>
+        returnsTransform: validatorTransform((result: unknown) =>
           (validator as unknown as z.ZodType).parseAsync(result)
         ),
       });
     }
     assertNotZod3(validator);
     // Delegate to base for plain Convex validators
-    return (ConvexBuilderWithFunctionKind.prototype.returns as any).call(
-      this._clone(withoutZodTransform((this as any).def, "returnsTransform")),
-      validator
-    );
+    return (
+      ConvexBuilderWithFunctionKind.prototype.returns as any
+    ).call(this, validator);
   }
 }

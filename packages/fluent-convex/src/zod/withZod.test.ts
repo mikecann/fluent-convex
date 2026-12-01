@@ -195,6 +195,33 @@ describe("WithZod plugin", () => {
     });
   });
 
+  it("drops the Zod args check when another plugin's builder takes over first", async () => {
+    class Plain extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        super(
+          builderOrDef instanceof ConvexBuilderWithFunctionKind
+            ? (builderOrDef as any).def
+            : builderOrDef
+        );
+      }
+      protected _clone(def: any): any {
+        return new Plain(def);
+      }
+    }
+    const fn = convex
+      .mutation()
+      .extend(WithZod)
+      .input(z.object({ orgId: z.string() }))
+      .extend(Plain)
+      .input({ orgId: v.string(), limit: v.number() })
+      .handler(async (_ctx: any, input: any) => input);
+
+    expect(await fn({} as any, { orgId: "o1", limit: 5 })).toEqual({
+      orgId: "o1",
+      limit: 5,
+    });
+  });
+
   it("drops the Zod returns check when a later .returns() uses a Convex validator", async () => {
     const fn = convex
       .query()

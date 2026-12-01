@@ -73,7 +73,10 @@ function SignOutButton() {
       className="text-sm bg-slate-200 dark:bg-slate-800 rounded px-3 py-1 hover:bg-slate-300 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
       onClick={() => {
         setSigningOut(true);
-        void signOut().finally(() => setSigningOut(false));
+        // A failed sign-out leaves the guest signed in; the button comes back.
+        void signOut()
+          .catch(() => {})
+          .finally(() => setSigningOut(false));
       }}
     >
       {signingOut ? "Signing out..." : "Sign out"}

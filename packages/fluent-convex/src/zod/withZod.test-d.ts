@@ -365,7 +365,9 @@ describe("WithZod input vs output types", () => {
         z.object({
           id: z.string().brand<"UserId">(),
           n: z.coerce.number<string>(),
+          u: z.coerce.number<number | string>(),
           p: z.string().prefault("x"),
+          byUser: z.record(z.string().brand<"UserId">(), z.number()),
         })
       )
       .handler(async () => null)
@@ -376,7 +378,9 @@ describe("WithZod input vs output types", () => {
     expectTypeOf<A["id"]>().toEqualTypeOf<string>();
     // Registered as v.number() and a required v.any(): the output side still decides.
     expectTypeOf<A["n"]>().toEqualTypeOf<number>();
+    expectTypeOf<A["u"]>().toEqualTypeOf<number>();
     expectTypeOf<A["p"]>().toEqualTypeOf<string>();
+    expectTypeOf<A["byUser"]>().toEqualTypeOf<Record<string, number>>();
   });
 
   it("looks inside records, tuples and wrappers like the converter does", () => {

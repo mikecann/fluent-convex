@@ -121,7 +121,9 @@ export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   const message =
     error instanceof ConvexError
-      ? String(error.data)
+      ? typeof error.data === "string"
+        ? error.data
+        : JSON.stringify(error.data)
       : error instanceof Error
         ? error.message
         : "Something went wrong";
