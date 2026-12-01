@@ -10,6 +10,15 @@ export function GettingStartedSection() {
   const addNumber = useMutation(api.basics.addNumber);
   const deleteAll = useMutation(api.basics.deleteAllNumbers);
   const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = (work: () => Promise<unknown>) => {
+    setError(null);
+    setBusy(true);
+    void work()
+      .catch(setError)
+      .finally(() => setBusy(false));
+  };
 
   return (
     <section id="getting-started" className="flex flex-col gap-6">
@@ -108,20 +117,12 @@ export function GettingStartedSection() {
         </p>
         <div className="flex gap-2">
           <Btn
-            onClick={() => {
-              setError(null);
-              void addNumber({ value: Math.floor(Math.random() * 100) }).catch(setError);
-            }}
+            disabled={busy}
+            onClick={() => run(() => addNumber({ value: Math.floor(Math.random() * 100) }))}
           >
             Add random number
           </Btn>
-          <Btn
-            variant="danger"
-            onClick={() => {
-              setError(null);
-              void deleteAll({}).catch(setError);
-            }}
-          >
+          <Btn variant="danger" disabled={busy} onClick={() => run(() => deleteAll({}))}>
             Clear all
           </Btn>
         </div>

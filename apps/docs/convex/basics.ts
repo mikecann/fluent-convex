@@ -8,7 +8,7 @@
 
 import { v } from "convex/values";
 import { convex } from "./fluent";
-import { checkDemoRateLimit } from "./seed";
+import { checkDemoNumber, checkDemoRateLimit } from "./seed";
 
 // #region listNumbers
 export const listNumbers = convex
@@ -32,6 +32,7 @@ export const addNumber = convex
   .input({ value: v.number() })
   .handler(async (ctx, input) => {
     await checkDemoRateLimit(ctx, "numbers"); // the demo is public, so cap writes
+    checkDemoNumber(input.value);
     const id = await ctx.db.insert("numbers", { value: input.value });
     return id;
   })

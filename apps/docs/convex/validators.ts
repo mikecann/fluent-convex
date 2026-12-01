@@ -91,7 +91,10 @@ export const addPositiveNumber = convex
   .extend(WithZod)
   .input(
     z.object({
-      value: z.number().positive("Value must be positive"),
+      value: z
+        .number()
+        .positive("Value must be positive")
+        .max(1_000_000, "Value must be a million or less"),
       label: z.string().min(1).max(50).optional(),
     })
   )

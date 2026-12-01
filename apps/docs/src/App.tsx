@@ -5,6 +5,7 @@ import { useRoute } from "./router";
 import { Header } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
 import { Content } from "./components/Content";
+import { PageErrorBoundary } from "./components/PageErrorBoundary";
 import { GettingStartedSection } from "./sections/GettingStartedSection";
 import { ValidatorsSection } from "./sections/ValidatorsSection";
 import { MiddlewareSection } from "./sections/MiddlewareSection";
@@ -38,6 +39,7 @@ function PageContent() {
 }
 
 export default function App() {
+  const route = useRoute();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const toggleSidebar = useCallback(() => setSidebarOpen((o) => !o), []);
@@ -48,7 +50,10 @@ export default function App() {
       <div className="flex flex-1">
         <Sidebar open={sidebarOpen} onClose={closeSidebar} />
         <Content>
-          <PageContent />
+          {/* keyed by page, so moving to another page clears an error */}
+          <PageErrorBoundary key={String(route.name)}>
+            <PageContent />
+          </PageErrorBoundary>
         </Content>
       </div>
     </div>

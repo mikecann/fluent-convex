@@ -13,8 +13,24 @@ export function TaskManager() {
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState<"low" | "medium" | "high">("medium");
   const [error, setError] = useState<unknown>(null);
+  // Tasks with a toggle or delete in flight, so they can't be pressed twice.
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
 
   if (!data) return <p className="text-sm">Loading tasks...</p>;
+
+  const change = (id: string, work: () => Promise<unknown>) => {
+    setError(null);
+    setPending((ids) => new Set(ids).add(id));
+    void work()
+      .catch(setError)
+      .finally(() =>
+        setPending((ids) => {
+          const next = new Set(ids);
+          next.delete(id);
+          return next;
+        })
+      );
+  };
 
   const submit = () => {
     const submitted = title;
@@ -76,16 +92,18 @@ export function TaskManager() {
               <input
                 type="checkbox"
                 checked={task.completed}
-                onChange={() => void toggleTask({ id: task.id })}
-                className="accent-indigo-600"
+                disabled={pending.has(task.id)}
+                onChange={() => change(task.id, () => toggleTask({ id: task.id }))}
+                className="accent-indigo-600 disabled:opacity-50"
               />
               <span className={task.completed ? "line-through text-slate-400" : ""}>
                 {task.title}
               </span>
               <PriorityBadge priority={task.priority} />
               <button
-                onClick={() => void deleteTask({ id: task.id })}
-                className="ml-auto text-xs text-slate-400 hover:text-red-500 cursor-pointer"
+                disabled={pending.has(task.id)}
+                onClick={() => change(task.id, () => deleteTask({ id: task.id }))}
+                className="ml-auto text-xs text-slate-400 hover:text-red-500 cursor-pointer disabled:opacity-50"
               >
                 delete
               </button>

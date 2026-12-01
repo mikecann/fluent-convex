@@ -6,6 +6,8 @@
  *     curated set of example data
  *   - checkDemoRateLimit caps how fast the demos can write (add or delete)
  *     in between
+ *   - checkDemoNumber keeps numbers finite and small, so one huge value can't
+ *     overflow the stats or break the Zod return checks for every visitor
  *   - addTask caps title length, so rows stay small
  */
 
@@ -116,6 +118,13 @@ const DEMO_WRITES_PER_MINUTE = {
   numbers: 60,
   tasks: 20,
 };
+
+/** Throws unless `value` is a finite number within a million of zero. */
+export function checkDemoNumber(value: number) {
+  if (!Number.isFinite(value) || Math.abs(value) > 1_000_000) {
+    throw new ConvexError("Pick a number between -1,000,000 and 1,000,000.");
+  }
+}
 
 /**
  * Call before a public demo function writes to `table`. Throws once the table

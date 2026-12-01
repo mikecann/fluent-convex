@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useConvexAuth } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { routes } from "../router";
@@ -64,13 +65,18 @@ export function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 function SignOutButton() {
   const { isAuthenticated } = useConvexAuth();
   const { signOut } = useAuthActions();
+  const [signingOut, setSigningOut] = useState(false);
   if (!isAuthenticated) return null;
   return (
     <button
-      className="text-sm bg-slate-200 dark:bg-slate-800 rounded px-3 py-1 hover:bg-slate-300 dark:hover:bg-slate-700 cursor-pointer"
-      onClick={() => void signOut()}
+      disabled={signingOut}
+      className="text-sm bg-slate-200 dark:bg-slate-800 rounded px-3 py-1 hover:bg-slate-300 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
+      onClick={() => {
+        setSigningOut(true);
+        void signOut().finally(() => setSigningOut(false));
+      }}
     >
-      Sign out
+      {signingOut ? "Signing out..." : "Sign out"}
     </button>
   );
 }

@@ -13,6 +13,7 @@ export function ZodSection() {
   const [zodLabel, setZodLabel] = useState("");
   const [zodError, setZodError] = useState<string | null>(null);
   const [zodSuccess, setZodSuccess] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const handleSubmit = async () => {
     setZodError(null);
@@ -23,6 +24,7 @@ export function ZodSection() {
         setZodError("Not a number");
         return;
       }
+      setAdding(true);
       await addPositive({ value: num, label: zodLabel || undefined });
       setZodSuccess(true);
       setZodValue("");
@@ -35,6 +37,8 @@ export function ZodSection() {
       } else {
         setZodError(e.message ?? String(e));
       }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -97,7 +101,9 @@ export function ZodSection() {
               placeholder="optional"
             />
           </div>
-          <Btn onClick={() => void handleSubmit()}>Add</Btn>
+          <Btn disabled={adding} onClick={() => void handleSubmit()}>
+            {adding ? "Adding..." : "Add"}
+          </Btn>
         </div>
         {zodError && (
           <p className="text-sm text-red-500 bg-red-500/10 border border-red-500/30 rounded px-3 py-2 font-mono">
