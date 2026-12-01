@@ -316,6 +316,26 @@ export type ToConvexReturnsValidator<T extends ReturnsValidatorInput> =
       ? T
       : GenericValidator;
 
+// The transforms WithZod sets, so a later .input()/.returns() with a plain
+// Convex validator can drop them (they'd still parse with the old schema)
+// without dropping one another plugin set, such as an auth check.
+const zodTransforms = new WeakSet<object>();
+
+function zodTransform<T extends object>(transform: T): T {
+  zodTransforms.add(transform);
+  return transform;
+}
+
+function withoutZodTransform(
+  def: ConvexBuilderDef<any, any, any>,
+  key: "argsTransform" | "returnsTransform"
+): ConvexBuilderDef<any, any, any> {
+  const transform = def[key];
+  return transform && zodTransforms.has(transform)
+    ? { ...def, [key]: undefined }
+    : def;
+}
+
 // ---------- WithZod plugin class ----------
 
 /**
@@ -413,15 +433,17 @@ export class WithZod<
       return this._clone({
         ...(this as any).def,
         argsValidator: convexValidator,
-        argsTransform: (args: unknown) =>
-          parseArgs(validator as unknown as z.ZodType, args),
+        argsTransform: zodTransform((args: unknown) =>
+          parseArgs(validator as unknown as z.ZodType, args)
+        ),
       });
     }
     assertNotZod3(validator);
     // Delegate to base for plain Convex validators
-    return (
-      ConvexBuilderWithFunctionKind.prototype.input as any
-    ).call(this, validator);
+    return (ConvexBuilderWithFunctionKind.prototype.input as any).call(
+      this._clone(withoutZodTransform((this as any).def, "argsTransform")),
+      validator
+    );
   }
 
   /**
@@ -449,14 +471,16 @@ export class WithZod<
         // A bad return value is a bug in the handler, not the caller, so this
         // stays a plain error (hidden from clients in production), like
         // convex-helpers does. parseAsync so async refinements work.
-        returnsTransform: (result: unknown) =>
-          (validator as unknown as z.ZodType).parseAsync(result),
+        returnsTransform: zodTransform((result: unknown) =>
+          (validator as unknown as z.ZodType).parseAsync(result)
+        ),
       });
     }
     assertNotZod3(validator);
     // Delegate to base for plain Convex validators
-    return (
-      ConvexBuilderWithFunctionKind.prototype.returns as any
-    ).call(this, validator);
+    return (ConvexBuilderWithFunctionKind.prototype.returns as any).call(
+      this._clone(withoutZodTransform((this as any).def, "returnsTransform")),
+      validator
+    );
   }
 }

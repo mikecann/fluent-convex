@@ -178,6 +178,63 @@ describe("WithZod plugin", () => {
 
     await expect(fn({} as any, { name: "" })).rejects.toThrow();
   });
+
+  it("drops the Zod args check when a later .input() uses a Convex validator", async () => {
+    const base = convex
+      .mutation()
+      .extend(WithZod)
+      .input(z.object({ orgId: z.string() }));
+    const fn = base
+      .input({ orgId: v.string(), limit: v.number() })
+      .handler(async (_ctx, input) => input);
+
+    // The old schema's parse used to strip `limit`.
+    expect(await fn({} as any, { orgId: "o1", limit: 5 })).toEqual({
+      orgId: "o1",
+      limit: 5,
+    });
+  });
+
+  it("drops the Zod returns check when a later .returns() uses a Convex validator", async () => {
+    const fn = convex
+      .query()
+      .extend(WithZod)
+      .returns(z.object({ a: z.string() }))
+      .returns(v.number())
+      .handler(async () => 5);
+
+    expect(await fn({} as any, {})).toBe(5);
+  });
+
+  it("keeps another plugin's args check when .input() switches validators", async () => {
+    // A plugin that gates every call, the way an auth plugin can.
+    class WithGate extends ConvexBuilderWithFunctionKind<any, any, any, any, any> {
+      constructor(builderOrDef: any) {
+        const def =
+          builderOrDef instanceof ConvexBuilderWithFunctionKind
+            ? (builderOrDef as any).def
+            : builderOrDef;
+        super({
+          ...def,
+          argsTransform: (args: any) => {
+            if (args.token !== "ok") throw new Error("not authorized");
+            return args;
+          },
+        });
+      }
+    }
+    const fn = convex
+      .query()
+      .extend(WithGate)
+      .extend(WithZod)
+      .input({ token: v.string() })
+      .handler(async () => "ran");
+
+    await expect(fn({} as any, { token: "bad" })).rejects.toThrow(
+      "not authorized"
+    );
+    expect(await fn({} as any, { token: "ok" })).toBe("ran");
+  });
 });
 
 describe("WithZod registered validators", () => {
