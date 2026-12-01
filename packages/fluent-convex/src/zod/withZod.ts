@@ -10,6 +10,7 @@ import type {
 import {
   ConvexBuilderWithFunctionKind,
   validatorTransform,
+  withoutValidatorTransform,
 } from "../ConvexBuilderWithFunctionKind.js";
 import type { ConvexMiddleware } from "../middleware.js";
 import type {
@@ -413,12 +414,20 @@ export class WithZod<
   > {
     if (isZodSchema(validator)) {
       const convexValidator = zodToConvex(validator as any) as any;
+      // Another plugin's check (an auth gate) still runs first; an earlier
+      // Zod parse goes with its schema.
+      const outer = withoutValidatorTransform((this as any).def.argsTransform);
       return this._clone({
         ...(this as any).def,
         argsValidator: convexValidator,
-        // Tagged, so a later plain .input() drops this parse with the schema.
-        argsTransform: validatorTransform((args: unknown) =>
-          parseArgs(validator as unknown as z.ZodType, args)
+        // Tagged, so a later .input() drops this parse but keeps `outer`.
+        argsTransform: validatorTransform(
+          async (args: unknown) =>
+            parseArgs(
+              validator as unknown as z.ZodType,
+              outer ? await outer(args) : args
+            ),
+          outer
         ),
       });
     }
@@ -448,15 +457,22 @@ export class WithZod<
       // to describe Zod's output side. With zodToConvex (the input side) a
       // `.transform()` made every call fail Convex's return validation.
       const convexValidator = zodOutputToConvex(validator as any) as any;
+      // Another plugin's step on the result still runs, after Zod's check.
+      const outer = withoutValidatorTransform(
+        (this as any).def.returnsTransform
+      );
       return this._clone({
         ...(this as any).def,
         returnsValidator: convexValidator,
         // A bad return value is a bug in the handler, not the caller, so this
         // stays a plain error (hidden from clients in production), like
         // convex-helpers does. parseAsync so async refinements work.
-        returnsTransform: validatorTransform((result: unknown) =>
-          (validator as unknown as z.ZodType).parseAsync(result)
-        ),
+        returnsTransform: validatorTransform(async (result: unknown) => {
+          const parsed = await (validator as unknown as z.ZodType).parseAsync(
+            result
+          );
+          return outer ? outer(parsed) : parsed;
+        }, outer),
       });
     }
     assertNotZod3(validator);
