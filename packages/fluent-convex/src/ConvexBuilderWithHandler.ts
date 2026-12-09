@@ -69,25 +69,28 @@ export class ConvexBuilderWithHandler<
       context: TCurrentContext,
       args: InferredArgs<TArgsValidator>
     ) => {
-      return this._call(context, args);
+      return (callable as this)._call(context, args);
     }) as any;
 
-    // Copy properties from prototype to the callable function
-    // This is a bit of a hack to make the function behave like an instance of the class
-    const proto = ConvexBuilderWithHandler.prototype;
-    const props = Object.getOwnPropertyNames(proto);
+    // Copy instance properties (like def) before binding methods to callable
+    callable.def = this.def;
 
-    for (const prop of props) {
-      if (prop !== "constructor") {
-        const value = (proto as any)[prop];
-        if (typeof value === "function") {
-          callable[prop] = value.bind(this);
+    // Walk the prototype chain from the concrete subclass up to
+    // ConvexBuilderWithHandler.prototype, binding each method to `callable`
+    // so `.extend()` and subclass methods see the callable wrapper rather than
+    // the discarded raw `this`.
+    let proto: object = Object.getPrototypeOf(this);
+    while (proto !== Object.prototype) {
+      for (const prop of Object.getOwnPropertyNames(proto)) {
+        if (prop !== "constructor" && !Object.hasOwn(callable, prop)) {
+          const value = Object.getOwnPropertyDescriptor(proto, prop)!.value;
+          if (typeof value === "function") {
+            callable[prop] = value.bind(callable);
+          }
         }
       }
+      proto = Object.getPrototypeOf(proto);
     }
-
-    // Also copy instance properties (like def)
-    callable.def = this.def;
 
     return callable;
   }
@@ -151,30 +154,41 @@ export class ConvexBuilderWithHandler<
       args = await validatorArgsTransform(args);
     }
 
+    let handlerRan = false;
     let handlerResult: any;
 
     // Build a recursive chain where calling `next(ctx)` runs the next
     // middleware, and the innermost `next` runs the handler.
-    const createNext = (index: number) => {
-      return async <U extends Context>(ctx: U): Promise<{ context: U }> => {
-        if (index >= middlewares.length) {
-          // End of middleware chain — execute the handler
-          handlerResult = await handler(ctx as any, args);
-          return { context: ctx };
-        }
-        // Call the current middleware, passing a `next` that continues the chain
-        const result = await middlewares[index](ctx, createNext(index + 1));
-        return result as { context: U };
-      };
+    const runAt = async <U extends Context>(
+      index: number,
+      ctx: U
+    ): Promise<{ context: U }> => {
+      if (index >= middlewares.length) {
+        // End of middleware chain — execute the handler
+        handlerResult = await handler(ctx as any, args);
+        handlerRan = true;
+        return { context: ctx };
+      }
+      // Call the current middleware, passing a `next` that resets handler
+      // state before invoking the downstream chain so retries never leak a
+      // stale result from an earlier attempt.
+      const result = await middlewares[index](ctx, async (nextCtx) => {
+        handlerRan = false;
+        handlerResult = undefined;
+        return runAt(index + 1, nextCtx);
+      });
+      return result as { context: U };
     };
 
-    await createNext(0)(initialContext);
+    await runAt(0, initialContext);
 
-    if (validatorReturnsTransform) {
-      handlerResult = await validatorReturnsTransform(handlerResult);
-    }
-    if (returnsTransform) {
-      handlerResult = await returnsTransform(handlerResult);
+    if (handlerRan) {
+      if (validatorReturnsTransform) {
+        handlerResult = await validatorReturnsTransform(handlerResult);
+      }
+      if (returnsTransform) {
+        handlerResult = await returnsTransform(handlerResult);
+      }
     }
 
     return handlerResult;
