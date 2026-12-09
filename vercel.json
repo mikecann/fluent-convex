@@ -3,6 +3,18 @@
   "installCommand": "npm ci && npm install --no-save @rollup/rollup-linux-x64-gnu@$(node -p \"require('rollup/package.json').version\")",
   "buildCommand": "npm run build && npm run build:labs --workspace=apps/docs",
   "outputDirectory": "apps/docs/dist",
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "https://labs.convex.dev/fluent-convex",
+      "permanent": false
+    },
+    {
+      "source": "/:path((?!fluent-convex(?:/|$)).*)",
+      "destination": "https://labs.convex.dev/fluent-convex/:path",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/fluent-convex/:path*",
