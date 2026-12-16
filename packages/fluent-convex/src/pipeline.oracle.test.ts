@@ -17,6 +17,7 @@
  *
  * await fn.extend((b) => b)(ctx, args); // → still callable, runs full pipeline
  * fn.extend(SubClass).subMethod(); // → callable and keeps all SubClass.prototype methods
+ * fn.extend(SubClass)[methodSymbol](); // → that method's result when the key is a symbol
  * ```
  *
  * A middleware that catches a handler error or skips `next()` looks harmless
@@ -2366,6 +2367,7 @@ type ExtendMode =
   | "subclassWithOverride"
   | "subclassWithInstanceField"
   | "subclassWithNonFnProto"
+  | "subclassWithSymbolMethod"
   | "wrapperClass";
 
 interface CallableExtendHistory {
@@ -2395,6 +2397,7 @@ const extendModeArb: fc.Arbitrary<ExtendMode> = fc.constantFrom(
   "subclassWithOverride",
   "subclassWithInstanceField",
   "subclassWithNonFnProto",
+  "subclassWithSymbolMethod",
   "wrapperClass"
 );
 
@@ -2497,6 +2500,21 @@ function modelCallableExtend(
         hasOwnConstructor: false,
         originalUnchangedOutcome: baseOutcome,
       };
+    case "subclassWithSymbolMethod":
+      return {
+        isCallable: true,
+        callOutcome: baseOutcome,
+        registeredOutcome: baseOutcome,
+        customMethods: {
+          symbolCall: `symbol:${plan.kind}`,
+          symbolWritable: true,
+          symbolEnumerable: true,
+          symbolConfigurable: true,
+        },
+        reExtendedCallable: true,
+        hasOwnConstructor: false,
+        originalUnchangedOutcome: baseOutcome,
+      };
     case "wrapperClass":
       return {
         isCallable: false,
@@ -2571,6 +2589,7 @@ oracleProperty({
       "subclass-override",
       "subclass-instance-field",
       "subclass-non-fn-proto",
+      "subclass-symbol-method",
       "wrapper-class",
     ],
     constructed: [
@@ -2636,6 +2655,14 @@ oracleProperty({
         build: (base): CallableExtendHistory => ({
           ...base,
           mode: "subclassWithNonFnProto",
+        }),
+      },
+      {
+        name: "subclass-symbol-method",
+        enters: ["subclass-symbol-method"],
+        build: (base): CallableExtendHistory => ({
+          ...base,
+          mode: "subclassWithSymbolMethod",
         }),
       },
       {
@@ -2865,6 +2892,56 @@ oracleProperty({
             originalUnchangedOutcome: await runTarget(callable),
           };
           observe("reach", "subclass-non-fn-proto");
+          break;
+        }
+        case "subclassWithSymbolMethod": {
+          // Symbol.hasInstance is non-writable on Function.prototype, so a
+          // plain assignment onto the callable throws. Calling the method
+          // extracted, not as ext[key](), needs the bind to the callable.
+          const key = Symbol.hasInstance;
+          class SymbolCallable extends ConvexBuilderWithHandler<
+            any,
+            any,
+            any,
+            any,
+            any,
+            any
+          > {
+            constructor(builder: any) {
+              super(builder.def);
+            }
+            [key](): string {
+              return `symbol:${this.def.functionType}`;
+            }
+          }
+          const ext: any = callable.extend(SymbolCallable);
+          const reSame =
+            typeof ext?.extend === "function" ? ext.extend((b: any) => b) : null;
+          let symbolCall: string | undefined;
+          try {
+            const method = ext?.[key];
+            symbolCall = typeof method === "function" ? method() : undefined;
+          } catch {
+            symbolCall = undefined;
+          }
+          const symbolDesc =
+            ext != null ? Object.getOwnPropertyDescriptor(ext, key) : undefined;
+          obs = {
+            isCallable: typeof ext === "function",
+            callOutcome: await runTarget(ext),
+            registeredOutcome: await runRegistered(ext),
+            customMethods: {
+              symbolCall,
+              symbolWritable: symbolDesc?.writable === true,
+              symbolEnumerable: symbolDesc?.enumerable === true,
+              symbolConfigurable: symbolDesc?.configurable === true,
+            },
+            reExtendedCallable:
+              typeof reSame === "function" && typeof reSame[key] === "function",
+            hasOwnConstructor: Object.hasOwn(ext, "constructor"),
+            originalUnchangedOutcome: await runTarget(callable),
+          };
+          observe("reach", "subclass-symbol-method");
           break;
         }
         case "wrapperClass": {

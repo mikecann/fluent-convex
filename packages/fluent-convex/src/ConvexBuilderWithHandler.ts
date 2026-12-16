@@ -81,12 +81,26 @@ export class ConvexBuilderWithHandler<
     // the discarded raw `this`.
     let proto: object = Object.getPrototypeOf(this);
     while (proto !== Object.prototype) {
-      for (const prop of Object.getOwnPropertyNames(proto)) {
-        if (prop !== "constructor" && !Object.hasOwn(callable, prop)) {
-          const value = Object.getOwnPropertyDescriptor(proto, prop)!.value;
-          if (typeof value === "function") {
-            callable[prop] = value.bind(callable);
-          }
+      // Names miss symbol keys, which plugins use to avoid colliding with
+      // chain methods. Copy functions from both. A nearer function wins.
+      // A nearer getter or non-function does not block a parent function.
+      const keys: (string | symbol)[] = [
+        ...Object.getOwnPropertyNames(proto),
+        ...Object.getOwnPropertySymbols(proto),
+      ];
+      for (const prop of keys) {
+        if (prop === "constructor" || Object.hasOwn(callable, prop)) continue;
+        const value = Object.getOwnPropertyDescriptor(proto, prop)!.value;
+        if (typeof value === "function") {
+          // Assignment goes through [[Set]] and throws for a symbol the
+          // function already inherits as non-writable, such as
+          // Symbol.hasInstance. An own property shadows it.
+          Object.defineProperty(callable, prop, {
+            value: value.bind(callable),
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
         }
       }
       proto = Object.getPrototypeOf(proto);
@@ -101,6 +115,17 @@ export class ConvexBuilderWithHandler<
     fnOrCls: ((builder: this) => TResult) | (new (builder: this) => TResult)
   ): TResult {
     return extendBuilder(this, fnOrCls);
+  }
+
+  /**
+   * Subclasses override this so `.use()` returns their own type. The
+   * constructor turns the instance into a callable, so a plugin's
+   * constructor must accept a raw def here and a builder from `.extend()`.
+   */
+  protected _clone(
+    def: ConvexBuilderDef<TFunctionType, TArgsValidator, TReturnsValidator>
+  ): any {
+    return new ConvexBuilderWithHandler(def);
   }
 
   // Internal method to handle the call
@@ -209,14 +234,7 @@ export class ConvexBuilderWithHandler<
       TArgsValidator,
       THandlerReturn
     > {
-    return new ConvexBuilderWithHandler<
-      TDataModel,
-      TFunctionType,
-      TCurrentContext & UOutContext,
-      TArgsValidator,
-      TReturnsValidator,
-      THandlerReturn
-    >({
+    return this._clone({
       ...this.def,
       middlewares: [...this.def.middlewares, middleware as AnyConvexMiddleware],
     }) as ConvexBuilderWithHandler<

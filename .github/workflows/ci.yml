@@ -35,6 +35,9 @@ jobs:
       - name: Run type checking
         run: npm run typecheck
 
+      - name: Lint the library
+        run: npm run lint --workspace=packages/fluent-convex
+
       - name: Run tests
         run: npm test
 

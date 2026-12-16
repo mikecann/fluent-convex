@@ -111,7 +111,9 @@ optimization project.
 - Before you act on review findings, read
   `node_modules/@tanstack/oracles/skills/oracles-evaluate-review/SKILL.md` in
   full.
-- Lint: not available here (ESLint is not configured in `packages/fluent-convex`).
+- Lint each oracle file and each changed production file after you edit it.
+  Fix every report. Do not disable a rule. From `packages/fluent-convex`:
+  `npm run lint`.
 - Typecheck each oracle file after you edit it (Vitest strips types without
   checking them).
 - Oracle files: `packages/fluent-convex/src/**/*oracle*.test.ts`. Gap check: `npx oracle-gaps --package packages/fluent-convex --config vitest.oracle.config.ts --source <file> --seed <n>`.

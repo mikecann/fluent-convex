@@ -41,6 +41,7 @@
     "check:dist": "node --input-type=module -e \"await import('fluent-convex'); await import('fluent-convex/zod'); console.log('dist imports OK in plain Node')\" && node -e \"require('fluent-convex'); require('fluent-convex/zod'); console.log('dist require() OK')\" && tsc -p dist-check && tsc -p dist-check --module preserve --moduleResolution bundler && echo 'dist types OK with skipLibCheck off'",
     "test": "vitest run --typecheck",
     "test:oracles": "vitest run --config vitest.oracle.config.ts",
+    "lint": "eslint . --max-warnings 0 --pass-on-unpruned-suppressions",
     "dev:test": "vitest --typecheck",
     "prepack": "node -e \"require('fs').copyFileSync('../../README.md','README.md')\" && npm run build"
   },
@@ -77,15 +78,19 @@
     }
   },
   "devDependencies": {
-    "@tanstack/oracles": "^0.0.1",
+    "@tanstack/eslint-plugin-oracles": "^0.0.1",
+    "@tanstack/oracles": "^0.0.7",
     "@types/node": "^25.0.0",
+    "@typescript-eslint/parser": "^8.72.2",
     "@vitest/ui": "^4.0.0",
     "convex": "^1.46.0",
     "convex-helpers": "^0.1.128",
+    "eslint": "^10.17.0",
     "fast-check": "^4.11.0",
+    "mikecann-lint": "^0.7.0",
     "prettier": "^3.5.3",
     "typescript": "~5.9.0",
-    "vitest": "^4.0.0",
+    "vitest": "^4.1.11",
     "zod": "^4.3.0"
   }
 }
