@@ -65,7 +65,7 @@
     "url": "git+https://github.com/mikecann/fluent-convex.git"
   },
   "peerDependencies": {
-    "convex": "^1.46.0",
+    "convex": "^1.51.2",
     "convex-helpers": "^0.1.127",
     "zod": "^3.25.0 || ^4.0.0"
   },
@@ -83,7 +83,7 @@
     "@types/node": "^25.0.0",
     "@typescript-eslint/parser": "^8.72.2",
     "@vitest/ui": "^4.0.0",
-    "convex": "^1.46.0",
+    "convex": "^1.51.2",
     "convex-helpers": "^0.1.128",
     "eslint": "^10.17.0",
     "fast-check": "^4.11.0",
