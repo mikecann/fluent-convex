@@ -21,7 +21,7 @@
     "@convex-dev/auth": "^0.0.96",
     "@convex-dev/static-hosting": "^0.2.2",
     "convex": "^1.46.0",
-    "convex-helpers": "^0.1.127",
+    "convex-helpers": "^0.1.140",
     "fluent-convex": "*",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
