@@ -2508,8 +2508,9 @@ function modelCallableExtend(
         customMethods: {
           symbolCall: `symbol:${plan.kind}`,
           symbolWritable: true,
-          symbolEnumerable: true,
+          symbolEnumerable: false,
           symbolConfigurable: true,
+          assignCopy: "ok",
         },
         reExtendedCallable: true,
         hasOwnConstructor: false,
@@ -2926,6 +2927,17 @@ oracleProperty({
           }
           const symbolDesc =
             ext != null ? Object.getOwnPropertyDescriptor(ext, key) : undefined;
+          // Plugins wrap a callable with Object.assign(wrapper, fn), which
+          // [[Set]]s every enumerable own key. An enumerable Symbol.hasInstance
+          // would hit Function.prototype's read-only one and throw. Named
+          // chain methods must still come across.
+          let assignCopy: string;
+          try {
+            const wrapper: any = Object.assign(() => undefined, ext);
+            assignCopy = typeof wrapper.use === "function" ? "ok" : "lost-use";
+          } catch {
+            assignCopy = "threw";
+          }
           obs = {
             isCallable: typeof ext === "function",
             callOutcome: await runTarget(ext),
@@ -2935,6 +2947,7 @@ oracleProperty({
               symbolWritable: symbolDesc?.writable === true,
               symbolEnumerable: symbolDesc?.enumerable === true,
               symbolConfigurable: symbolDesc?.configurable === true,
+              assignCopy,
             },
             reExtendedCallable:
               typeof reSame === "function" && typeof reSame[key] === "function",

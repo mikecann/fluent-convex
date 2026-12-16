@@ -94,11 +94,13 @@ export class ConvexBuilderWithHandler<
         if (typeof value === "function") {
           // Assignment goes through [[Set]] and throws for a symbol the
           // function already inherits as non-writable, such as
-          // Symbol.hasInstance. An own property shadows it.
+          // Symbol.hasInstance. An own property shadows it. Names stay
+          // enumerable as assignment made them. Symbols do not, or a plugin's
+          // Object.assign(wrapper, fn) would hit the same read-only one.
           Object.defineProperty(callable, prop, {
             value: value.bind(callable),
             writable: true,
-            enumerable: true,
+            enumerable: typeof prop === "string",
             configurable: true,
           });
         }
