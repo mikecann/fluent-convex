@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@auth/core": "^0.41.3",
-    "@convex-dev/auth": "^0.0.96",
+    "@convex-dev/auth": "^0.0.100",
     "@convex-dev/static-hosting": "^0.2.2",
     "convex": "^1.46.0",
     "convex-helpers": "^0.1.140",
